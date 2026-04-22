@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payroll Converter - Secure Login</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: #f0f2f5; margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        
+        /* Login Form Style */
+        #login-container { background: white; padding: 40px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); width: 350px; text-align: center; }
+        #login-container h2 { color: #1a73e8; margin-bottom: 25px; }
+        .input-group { margin-bottom: 15px; text-align: left; }
+        .input-group label { display: block; font-size: 14px; margin-bottom: 5px; color: #555; }
+        .input-group input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box; }
+        #login-btn { background: #1a73e8; color: white; border: none; padding: 12px; width: 100%; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; margin-top: 10px; }
+        #login-btn:hover { background: #1557b0; }
+        #error-msg { color: #d93025; font-size: 13px; margin-top: 10px; display: none; }
+
+        /* Converter Style (Initially Hidden) */
+        #converter-container { display: none; background: white; padding: 40px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); width: 450px; text-align: center; border-top: 6px solid #27ae60; }
+        #converter-container h2 { color: #27ae60; margin-bottom: 10px; }
+        #converter-container p { color: #666; font-size: 14px; margin-bottom: 30px; }
+        input[type="file"] { margin: 20px 0; display: block; width: 100%; border: 1px solid #ddd; padding: 10px; border-radius: 5px; }
+        #convert-btn { background: #27ae60; color: white; border: none; padding: 12px 30px; cursor: pointer; border-radius: 5px; font-weight: bold; font-size: 16px; }
+        #convert-btn:hover { background: #219150; }
+        .footer { margin-top: 25px; color: #888; font-size: 12px; border-top: 1px solid #eee; padding-top: 15px; }
+    </style>
+</head>
+<body>
+
+    <div id="login-container">
+        <h2>System Login</h2>
+        <div class="input-group">
+            <label>User ID</label>
+            <input type="text" id="userid" placeholder="Enter User ID">
+        </div>
+        <div class="input-group">
+            <label>Password</label>
+            <input type="password" id="password" placeholder="Enter Password">
+        </div>
+        <button id="login-btn" onclick="checkLogin()">Login</button>
+        <p id="error-msg">Invalid User ID or Password!</p>
+    </div>
+
+    <div id="converter-container">
+        <h2>Payroll Converter</h2>
+        <p>Time Sorted & Night Shift Support</p>
+        
+        <input type="file" id="upload" accept=".xlsx, .xls, .csv" />
+        <button id="convert-btn" onclick="convert()">Download Sorted Log</button>
+        
+        <div class="footer">Developed By Mahamudul Hasan (MIS)</div>
+    </div>
+
+<script>
+    // লগইন চেক ফাংশন
+    function checkLogin() {
+        const uid = document.getElementById('userid').value;
+        const pass = document.getElementById('password').value;
+        const error = document.getElementById('error-msg');
+
+        // আপনার দেওয়া নির্দিষ্ট আইডি এবং পাসওয়ার্ড
+        if (uid === "FKL10018640" && pass === "MIS10018640") {
+            document.getElementById('login-container').style.display = 'none';
+            document.getElementById('converter-container').style.display = 'block';
+        } else {
+            error.style.display = 'block';
+        }
+    }
+
+    // এক্সেল সিরিয়াল ডেট ফরম্যাটিং
+    function formatExcelDate(serial, addDay = 0) {
+        let date = new Date(Math.round((serial - 25569) * 86400 * 1000));
+        if (addDay) date.setDate(date.getDate() + addDay);
+        let y = date.getFullYear();
+        let m = String(date.getMonth() + 1).padStart(2, '0');
+        let d = String(date.getDate()).padStart(2, '0');
+        return `${y}/${m}/${d}`;
+    }
+
+    // টাইম ফরম্যাটিং ও জিরো ফিল্টার
+    function formatT(t) {
+        if (t === 0 || t === "0" || t === "" || !t || t === "undefined") return null;
+        let timeStr = String(t).replace('.', ':');
+        let parts = timeStr.split(':');
+        let hh = parts[0].padStart(2, '0');
+        let mm = (parts[1] || "00").padEnd(2, '0');
+        return `${hh}:${mm}:00`;
+    }
+
+    // কনভার্টার মূল লজিক
+    function convert() {
+        const fileInput = document.getElementById('upload');
+        if (!fileInput.files.length) return alert("Please select a file!");
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true });
+
+            let logEntries = [];
+
+            rows.forEach((row) => {
+                let id = row[0];
+                let dateSerial = row[1];
+                let inTimeRaw = row[2];
+                let outTimeRaw = row[3];
+
+                if (!id || isNaN(id) || !dateSerial) return;
+
+                let fIn = formatT(inTimeRaw);
+                let fOut = formatT(outTimeRaw);
+                
+                if (fIn !== null) {
+                    let fDateIn = formatExcelDate(dateSerial, 0);
+                    logEntries.push({
+                        ts: new Date(`${fDateIn.replace(/\//g, '-')}T${fIn}`),
+                        line: `[${fDateIn}-${fIn}]${id}`
+                    });
+                }
+
+                if (fOut !== null) {
+                    let inVal = inTimeRaw ? parseFloat(String(inTimeRaw).replace(':', '.')) : 0;
+                    let outVal = parseFloat(String(outTimeRaw).replace(':', '.'));
+                    let dayPlus = (fIn && inVal > outVal) ? 1 : 0;
+                    let fDateOut = formatExcelDate(dateSerial, dayPlus);
+                    
+                    logEntries.push({
+                        ts: new Date(`${fDateOut.replace(/\//g, '-')}T${fOut}`),
+                        line: `[${fDateOut}-${fOut}]${id}`
+                    });
+                }
+            });
+
+            // সময়ের ক্রমানুসারে সাজানো
+            logEntries.sort((a, b) => a.ts - b.ts);
+            let outputText = logEntries.map(e => e.line).join('\n');
+            
+            if (outputText === "") {
+                alert("No valid data found!");
+            } else {
+                const blob = new Blob([outputText], { type: 'text/plain' });
+                const a = document.createElement('a');
+                a.download = "Attendance_Log_Final.txt";
+                a.href = URL.createObjectURL(blob);
+                a.click();
+            }
+        };
+        reader.readAsArrayBuffer(fileInput.files[0]);
+    }
+</script>
+</body>
+</html>
